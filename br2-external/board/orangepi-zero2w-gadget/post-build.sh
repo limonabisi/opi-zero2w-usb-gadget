@@ -4,17 +4,19 @@ set -eu
 TARGET_DIR="$1"
 BOARD_DIR="$(dirname "$0")"
 DTB_NAME="sun50i-h618-orangepi-zero2w.dtb"
-DTB_PATH="${BINARIES_DIR}/${DTB_NAME}"
+if [ -f "${BINARIES_DIR}/allwinner/${DTB_NAME}" ]; then
+	DTB_PATH="${BINARIES_DIR}/allwinner/${DTB_NAME}"
+elif [ -f "${BINARIES_DIR}/${DTB_NAME}" ]; then
+	DTB_PATH="${BINARIES_DIR}/${DTB_NAME}"
+else
+	echo "[post-build] ERROR: Expected DTB ${DTB_NAME} not found under ${BINARIES_DIR}" >&2
+	find "${BINARIES_DIR}" -maxdepth 3 -name '*.dtb' >&2 || true
+	exit 1
+fi
 FDTPUT="${HOST_DIR}/bin/fdtput"
 FDTGET="${HOST_DIR}/bin/fdtget"
 
-echo "[post-build] Preparing Orange Pi Zero 2W fast USB gadget boot artifacts..."
-
-# 1. Enforce USB0 OTG peripheral mode directly in the compiled DTB (kernel-version agnostic)
-if [ ! -f "${DTB_PATH}" ]; then
-	echo "[post-build] ERROR: Expected DTB not found at ${DTB_PATH}" >&2
-	exit 1
-fi
+echo "[post-build] Preparing Orange Pi Zero 2W fast USB gadget boot artifacts (DTB=${DTB_PATH})..."
 
 if [ ! -x "${FDTPUT}" ] || [ ! -x "${FDTGET}" ]; then
 	echo "[post-build] ERROR: host-dtc (fdtput/fdtget) missing in ${HOST_DIR}/bin" >&2

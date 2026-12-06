@@ -89,7 +89,7 @@ jobs:
           KCFG="$(find build/build -maxdepth 2 -path '*/linux-*/.config' | head -n 1)"
           echo "Inspecting kernel config: ${KCFG}"
           grep -E '^CONFIG_(USB_MUSB_HDRC|USB_MUSB_SUNXI|USB_GADGET|USB_CONFIGFS|USB_CONFIGFS_F_HID|USB_CONFIGFS_MASS_STORAGE|USB_F_HID|USB_F_MASS_STORAGE|PHY_SUN4I_USB)=' "${KCFG}"
-          ls -lh build/images/Image build/images/sun50i-h618-orangepi-zero2w.dtb build/images/u-boot-sunxi-with-spl.bin build/images/sdcard.img
+          ls -lh build/images/Image build/images/u-boot-sunxi-with-spl.bin build/images/sdcard.img build/target/boot/sun50i-h618-orangepi-zero2w.dtb
 
       - name: Upload flashable SD card image artifact
         uses: actions/upload-artifact@v4
