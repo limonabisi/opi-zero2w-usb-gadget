@@ -1,0 +1,11 @@
+# Build directories and downloaded archives
+build/
+buildroot/
+dl/
+output/
+*.img
+*.img.gz
+*.img.xz
+*.sha256
+.DS_Store
+Thumbs.db

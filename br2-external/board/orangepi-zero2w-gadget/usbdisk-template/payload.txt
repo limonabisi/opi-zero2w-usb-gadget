@@ -1,0 +1,38 @@
+# ==============================================================================
+# Orange Pi Zero 2W - Otomatik Klavye & Mouse Komut Dosyasi (payload.txt)
+# ==============================================================================
+# Bu dosya, /etc/gadget/gadget.conf icinde AUTORUN_FROM_DISK=1 oldugunda
+# sistem acildiktan hemen sonra (USB PC tarafindan tanininca) otomatik calisir.
+#
+# Varsayilan olarak tum komutlar guvenlik icin yorum (#) satirindadir.
+# Test etmek icin asagidaki ornek satirlarin basindaki # isaretini kaldirin.
+#
+# Desteklenen Komutlar:
+#   LAYOUT tr | us              -> Klavye duzeni (tr = Turkce Q, us = US)
+#   DEFAULT_DELAY <ms>          -> Her satir arasinda varsayilan bekleme (ms)
+#   DELAY <ms>                  -> Belirtilen milisaniye kadar bekle
+#   STRING <metin>              -> Metni yaz (Enter basmadan)
+#   STRINGLN <metin>            -> Metni yaz ve Enter bas
+#   ENTER / TAB / ESC / SPACE / BACKSPACE / DELETE / UP / DOWN / LEFT / RIGHT
+#   F1..F12 / HOME / END / PAGEUP / PAGEDOWN / PRINTSCREEN / CAPSLOCK
+#   GUI <tus> / CTRL <tus> / ALT <tus> / SHIFT <tus> / CTRL-ALT <tus> / CTRL-SHIFT <tus>
+#   MOUSE_MOVE <dx> <dy>        -> Mouse imlecini goreceli hareket ettir
+#   MOUSE_SMOOTH <dx> <dy> [adim] [ms] -> Yumusak mouse hareketi
+#   MOUSE_CLICK [left|right|middle]    -> Mouse tiklama
+#   MOUSE_DBLCLICK              -> Sol cift tiklama
+#   MOUSE_SCROLL <n>            -> Tekerlek (+ yukari, - asagi)
+#   MOUSE_DOWN [left|right|middle] / MOUSE_UP -> Surukle-birak
+# ==============================================================================
+
+LAYOUT tr
+DEFAULT_DELAY 30
+
+# --- ORNEK: Windows'ta Not Defteri acip merhaba yaz ve mouse'u oynat ---
+# DELAY 1200
+# GUI r
+# DELAY 400
+# STRINGLN notepad
+# DELAY 700
+# STRINGLN Merhaba! Orange Pi Zero 2W klavye, mouse ve USB depolama hazir.
+# MOUSE_SMOOTH 120 60 15 10
+# MOUSE_CLICK left

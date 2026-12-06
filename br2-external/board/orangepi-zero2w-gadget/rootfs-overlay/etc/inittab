@@ -1,0 +1,21 @@
+# Ultra-minimal BusyBox inittab for Orange Pi Zero 2W Fast USB Gadget
+# /dev is already mounted via CONFIG_DEVTMPFS_MOUNT=y and / is rw via cmdline.
+
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -t sysfs sysfs /sys
+::sysinit:/bin/mount -t tmpfs -o mode=1777 tmpfs /tmp
+::sysinit:/bin/mount -t tmpfs -o mode=0755 tmpfs /run
+::sysinit:/bin/mkdir -p /dev/pts /dev/shm
+::sysinit:/bin/mount -t devpts devpts /dev/pts
+::sysinit:/bin/mount -t configfs none /sys/kernel/config
+::sysinit:/bin/hostname -F /etc/hostname
+
+# Launch fast init scripts (S01usb-gadget runs immediately)
+::sysinit:/etc/init.d/rcS
+
+# Non-blocking UART0 serial console for debugging/administration (115200 8N1)
+ttyS0::respawn:/sbin/getty -L ttyS0 115200 vt100
+
+# Clean shutdown
+::shutdown:/etc/init.d/S01usb-gadget stop
+::shutdown:/bin/umount -a -r

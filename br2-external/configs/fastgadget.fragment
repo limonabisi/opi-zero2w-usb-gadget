@@ -1,0 +1,49 @@
+# ==============================================================================
+# Buildroot Kconfig fragment for Orange Pi Zero 2W 1GB Ultra-Fast USB Gadget
+# Merged onto upstream Buildroot's verified `orangepi_zero2w_defconfig`
+# ==============================================================================
+
+# Use prebuilt Bootlin AArch64 glibc toolchain (cuts CI build time by ~30 min)
+BR2_JLEVEL=0
+# BR2_TOOLCHAIN_BUILDROOT is not set
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
+
+# System branding and ultra-minimal init
+BR2_TARGET_GENERIC_HOSTNAME="opi-gadget"
+BR2_TARGET_GENERIC_ISSUE="Orange Pi Zero 2W Fast USB Gadget"
+BR2_SYSTEM_DHCP=""
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
+# BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV is not set
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_OPI_GADGET_PATH)/board/orangepi-zero2w-gadget/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_OPI_GADGET_PATH)/board/orangepi-zero2w-gadget/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_OPI_GADGET_PATH)/board/orangepi-zero2w-gadget/post-image.sh"
+BR2_ROOTFS_POST_SCRIPT_ARGS=""
+
+# U-Boot fast-boot fragment (0s bootdelay, skip USB/Net/Video probing)
+BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_OPI_GADGET_PATH)/board/orangepi-zero2w-gadget/uboot-fastboot.fragment"
+
+# Linux kernel fast-boot + built-in USB Composite Gadget fragment
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_OPI_GADGET_PATH)/board/orangepi-zero2w-gadget/linux-fastboot.fragment"
+# BR2_LINUX_KERNEL_INSTALL_TARGET is not set
+
+# Rootfs sizing (lean ext4, fast mount)
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_LABEL="rootfs"
+BR2_TARGET_ROOTFS_EXT2_SIZE="64M"
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# Host tools required by post-build.sh (fdtput/fdtget) and post-image.sh (genimage FAT32)
+BR2_PACKAGE_HOST_DTC=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_MTOOLS=y
+
+# Target packages: FAT32 check/format tools + native C HID keyboard/mouse/ducky suite
+BR2_PACKAGE_DOSFSTOOLS=y
+BR2_PACKAGE_DOSFSTOOLS_FATLABEL=y
+BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
+BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
+BR2_PACKAGE_OPI_HID_TOOLS=y

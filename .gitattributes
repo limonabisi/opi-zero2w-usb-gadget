@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.mk text eol=lf
+*.in text eol=lf
+*.fragment text eol=lf
+*.conf text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+*.img binary
+*.gz binary
+*.xz binary
+*.bin binary
+*.dtb binary

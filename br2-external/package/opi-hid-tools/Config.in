@@ -1,0 +1,6 @@
+config BR2_PACKAGE_OPI_HID_TOOLS
+	bool "opi-hid-tools"
+	help
+	  Ultra-fast native C CLI tools for USB HID Gadget control
+	  (/dev/hidg0 keyboard, /dev/hidg1 mouse) with Turkish Q and US
+	  layouts plus a lightweight DuckyScript + Mouse runner.

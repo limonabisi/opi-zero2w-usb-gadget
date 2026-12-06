@@ -1,0 +1,37 @@
+# ==============================================================================
+# U-Boot fast-boot fragment for Orange Pi Zero 2W (Allwinner H618)
+# Eliminates autoboot delay and slow USB/Network/Video probing in bootloader.
+# ==============================================================================
+
+# Zero-second autoboot delay (saves 2.0s immediately)
+CONFIG_BOOTDELAY=0
+
+# Keep extlinux boot from microSD fast and active
+CONFIG_BOOTMETH_EXTLINUX=y
+CONFIG_CMD_SYSBOOT=y
+CONFIG_CMD_EXT4=y
+CONFIG_CMD_FS_GENERIC=y
+
+# Disable slow USB bus scanning during U-Boot (~1.5s saved)
+# CONFIG_USB is not set
+# CONFIG_USB_HOST is not set
+# CONFIG_USB_EHCI_HCD is not set
+# CONFIG_USB_OHCI_HCD is not set
+# CONFIG_USB_MUSB_HOST is not set
+# CONFIG_CMD_USB is not set
+
+# Disable Video / HDMI framebuffer init in U-Boot
+# CONFIG_VIDEO is not set
+# CONFIG_DM_VIDEO is not set
+
+# Disable Network / PXE / EFI probing in U-Boot
+# CONFIG_BOOTMETH_EXTLINUX_PXE is not set
+# CONFIG_BOOTMETH_EFILOADER is not set
+# CONFIG_BOOTMETH_EFI is not set
+# CONFIG_BOOTMETH_VBE is not set
+# CONFIG_CMD_PXE is not set
+# CONFIG_CMD_DHCP is not set
+# CONFIG_CMD_PING is not set
+# CONFIG_CMD_NFS is not set
+# CONFIG_NET is not set
+# CONFIG_CMD_NET is not set

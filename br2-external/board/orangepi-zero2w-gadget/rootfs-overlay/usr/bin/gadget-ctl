@@ -1,0 +1,108 @@
+#!/bin/sh
+# ==============================================================================
+# gadget-ctl - Orange Pi Zero 2W Composite USB Gadget Management Tool
+# Safely inspect gadget state, detach/reattach FAT32 storage for local Pi edits
+# (preventing FAT32 corruption), rebind UDC, or reformat the USB drive.
+# ==============================================================================
+
+set -eu
+
+CONF="/etc/gadget/gadget.conf"
+GADGET_DIR="/sys/kernel/config/usb_gadget/opi"
+LUN_FILE="${GADGET_DIR}/functions/mass_storage.0/lun.0/file"
+MNT_DIR="/mnt/usbdisk"
+STORAGE_DEV="/dev/mmcblk0p2"
+
+[ -r "${CONF}" ] && . "${CONF}"
+
+cmd="${1:-status}"
+
+case "${cmd}" in
+	status)
+		echo "=== Orange Pi Zero 2W USB Composite Gadget ==="
+		echo "Uptime     : $(cut -d' ' -f1 /proc/uptime)s"
+		if [ -r "${GADGET_DIR}/UDC" ]; then
+			udc="$(cat "${GADGET_DIR}/UDC")"
+			echo "UDC        : ${udc:-<unbound>}"
+			if [ -n "${udc}" ] && [ -r "/sys/class/udc/${udc}/state" ]; then
+				echo "USB State  : $(cat "/sys/class/udc/${udc}/state")"
+			fi
+		else
+			echo "Gadget     : NOT INITIALIZED"
+		fi
+		echo "Keyboard   : $( [ -c /dev/hidg0 ] && echo '/dev/hidg0 (READY)' || echo 'MISSING' )"
+		echo "Mouse      : $( [ -c /dev/hidg1 ] && echo '/dev/hidg1 (READY)' || echo 'MISSING' )"
+		if [ -r "${LUN_FILE}" ]; then
+			backing="$(cat "${LUN_FILE}")"
+			echo "Storage PC : ${backing:-<ejected from PC>}"
+		fi
+		if grep -q " ${MNT_DIR} " /proc/mounts; then
+			echo "Storage Pi : MOUNTED locally at ${MNT_DIR}"
+		else
+			echo "Storage Pi : not mounted locally (safe for PC RW)"
+		fi
+		;;
+
+	eject-disk)
+		[ -w "${LUN_FILE}" ] || { echo "ERROR: Mass storage gadget not active" >&2; exit 1; }
+		echo "" > "${LUN_FILE}"
+		echo "Detached ${STORAGE_DEV} from host PC."
+		;;
+
+	attach-disk)
+		if grep -q " ${MNT_DIR} " /proc/mounts; then
+			sync
+			umount "${MNT_DIR}"
+			echo "Unmounted ${MNT_DIR} locally."
+		fi
+		[ -w "${LUN_FILE}" ] || { echo "ERROR: Mass storage gadget not active" >&2; exit 1; }
+		echo "${STORAGE_DEV}" > "${LUN_FILE}"
+		echo "Attached ${STORAGE_DEV} to host PC (RW)."
+		;;
+
+	mount-local)
+		if [ -w "${LUN_FILE}" ]; then
+			echo "" > "${LUN_FILE}"
+			echo "Detached ${STORAGE_DEV} from host PC to prevent corruption."
+		fi
+		mkdir -p "${MNT_DIR}"
+		mount -t vfat -o rw,shortname=mixed,utf8 "${STORAGE_DEV}" "${MNT_DIR}"
+		echo "Mounted ${STORAGE_DEV} locally at ${MNT_DIR}. Run 'gadget-ctl attach-disk' when finished!"
+		;;
+
+	unmount-local)
+		sync
+		umount "${MNT_DIR}" 2>/dev/null || true
+		echo "Unmounted ${MNT_DIR}."
+		;;
+
+	rebind)
+		/etc/init.d/S01usb-gadget restart
+		;;
+
+	format-disk)
+		label="${2:-OPI_DRIVE}"
+		echo "WARNING: Formatting ${STORAGE_DEV} as FAT32 (label=${label})..."
+		[ -w "${LUN_FILE}" ] && echo "" > "${LUN_FILE}"
+		grep -q " ${MNT_DIR} " /proc/mounts && umount "${MNT_DIR}"
+		mkfs.vfat -F 32 -n "${label}" "${STORAGE_DEV}"
+		[ -w "${LUN_FILE}" ] && echo "${STORAGE_DEV}" > "${LUN_FILE}"
+		echo "Done. Re-attached fresh FAT32 disk to PC."
+		;;
+
+	*)
+		cat <<'EOF'
+Usage: gadget-ctl <command>
+
+Commands:
+  status           Show USB gadget state, endpoints, and disk mount status
+  eject-disk       Detach FAT32 drive from PC (virtual eject)
+  attach-disk      Unmount local /mnt/usbdisk (if mounted) and attach FAT32 drive to PC
+  mount-local      Safely detach drive from PC and mount at /mnt/usbdisk on Orange Pi
+  unmount-local    Sync and unmount /mnt/usbdisk
+  rebind           Restart composite USB gadget (reloads /etc/gadget/gadget.conf)
+  format-disk [LB] Safely detach, format /dev/mmcblk0p2 as FAT32, and re-attach
+EOF
+		exit 1
+		;;
+esac

@@ -1,0 +1,37 @@
+image usbdisk.vfat {
+	vfat {
+		label = "@DISK_LABEL@"
+		extraargs = "-F 32"
+		file "README.txt" {
+			image = "usbdisk/README.txt"
+		}
+		file "payload.txt" {
+			image = "usbdisk/payload.txt"
+		}
+	}
+	size = @STORAGE_SIZE_MB@M
+}
+
+image sdcard.img {
+	hdimage {
+	}
+
+	partition u-boot {
+		in-partition-table = "no"
+		image = "u-boot-sunxi-with-spl.bin"
+		offset = 8K
+		size = 2040K
+	}
+
+	partition rootfs {
+		partition-type = 0x83
+		bootable = "true"
+		offset = 2M
+		image = "rootfs.ext4"
+	}
+
+	partition usbdisk {
+		partition-type = 0x0C
+		image = "usbdisk.vfat"
+	}
+}

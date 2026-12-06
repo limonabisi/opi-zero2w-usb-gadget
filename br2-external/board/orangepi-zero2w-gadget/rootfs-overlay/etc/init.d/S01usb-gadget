@@ -1,0 +1,250 @@
+#!/bin/sh
+# ==============================================================================
+# S01usb-gadget: Ultra-fast Composite USB Gadget Bring-Up
+# Functions exposed simultaneously over Orange Pi Zero 2W OTG (USB0):
+#   1. HID Keyboard (/dev/hidg0) - 8-byte boot keyboard, no_out_endpoint=1
+#   2. HID Mouse    (/dev/hidg1) - 4-byte 3-button + X/Y + Wheel, no_out_endpoint=1
+#   3. Mass Storage (RW FAT32)   - /dev/mmcblk0p2 (removable USB flash drive)
+#
+# Allwinner H618 musb-hdrc endpoint budget:
+#   Mass Storage (1 IN + 1 OUT) + HID Kbd (1 IN) + HID Mouse (1 IN) = 4 EPs
+#   (fits comfortably within sunxi MUSB's 5 hardware endpoints EP1..EP5).
+# ==============================================================================
+
+set -u
+
+CONF="/etc/gadget/gadget.conf"
+GADGET_ROOT="/sys/kernel/config/usb_gadget"
+GADGET_DIR="${GADGET_ROOT}/opi"
+MNT_DIR="/mnt/usbdisk"
+
+# Defaults (overridden by /etc/gadget/gadget.conf)
+USB_VID="0x1d6b"
+USB_PID="0x0104"
+USB_BCD_DEVICE="0x0100"
+USB_BCD_USB="0x0200"
+USB_SERIAL="OPIZ2W000001"
+USB_MANUFACTURER="OrangePi"
+USB_PRODUCT="Zero 2W HID+Storage"
+USB_MAX_POWER="500"
+STORAGE_DEV="/dev/mmcblk0p2"
+STORAGE_RO="0"
+STORAGE_REMOVABLE="1"
+STORAGE_INQUIRY="OrangePi USB Drive      "
+KEYMAP="tr"
+ENUM_WAIT_SEC="15"
+POST_ENUM_DELAY_MS="500"
+AUTORUN_FROM_DISK="1"
+DISK_PAYLOAD_FILE="payload.txt"
+
+[ -r "${CONF}" ] && . "${CONF}"
+
+msleep() {
+	# Portable millisecond sleep for BusyBox
+	ms="$1"
+	if command -v usleep >/dev/null 2>&1; then
+		usleep "$((ms * 1000))"
+	else
+		sec="$(( (ms + 999) / 1000 ))"
+		sleep "${sec}"
+	fi
+}
+
+find_udc() {
+	for u in /sys/class/udc/*; do
+		[ -e "${u}" ] || continue
+		basename "${u}"
+		return 0
+	done
+	return 1
+}
+
+preload_disk_payload() {
+	rm -f /tmp/payload.txt
+	[ "${AUTORUN_FROM_DISK}" = "1" ] || return 0
+	[ -b "${STORAGE_DEV}" ] || return 0
+
+	mkdir -p "${MNT_DIR}"
+	# Mount READ-ONLY briefly, copy to RAM, and immediately unmount BEFORE USB export
+	if mount -t vfat -o ro,shortname=mixed,utf8 "${STORAGE_DEV}" "${MNT_DIR}" 2>/dev/null; then
+		if [ -f "${MNT_DIR}/${DISK_PAYLOAD_FILE}" ]; then
+			tr -d '\r' < "${MNT_DIR}/${DISK_PAYLOAD_FILE}" > /tmp/payload.txt
+		fi
+		umount "${MNT_DIR}" 2>/dev/null || umount -f "${MNT_DIR}" 2>/dev/null || true
+	fi
+}
+
+setup_gadget() {
+	# Ensure configfs is mounted
+	if [ ! -d "${GADGET_ROOT}" ]; then
+		mount -t configfs none /sys/kernel/config 2>/dev/null || true
+	fi
+
+	# Wait briefly for block device and UDC (usually instant since drivers are built-in)
+	i=0
+	while [ ! -b "${STORAGE_DEV}" ] && [ "${i}" -lt 50 ]; do
+		msleep 20
+		i=$((i + 1))
+	done
+
+	UDC="$(find_udc || true)"
+	i=0
+	while [ -z "${UDC}" ] && [ "${i}" -lt 50 ]; do
+		msleep 20
+		UDC="$(find_udc || true)"
+		i=$((i + 1))
+	done
+
+	if [ -z "${UDC}" ]; then
+		echo "[usb-gadget] ERROR: No UDC found in /sys/class/udc (check DTB dr_mode=peripheral)" >&2
+		return 1
+	fi
+
+	# Preload payload.txt into RAM safely while PC is not attached
+	preload_disk_payload
+
+	# Clean previous gadget if already present
+	if [ -d "${GADGET_DIR}" ]; then
+		stop_gadget
+	fi
+
+	mkdir -p "${GADGET_DIR}"
+	cd "${GADGET_DIR}"
+
+	# Standard USB 2.0 Composite Device Descriptors (interface-defined classes -> native Windows/Linux/macOS support)
+	echo "${USB_VID}" > idVendor
+	echo "${USB_PID}" > idProduct
+	echo "${USB_BCD_DEVICE}" > bcdDevice
+	echo "${USB_BCD_USB}" > bcdUSB
+	echo 0x00 > bDeviceClass
+	echo 0x00 > bDeviceSubClass
+	echo 0x00 > bDeviceProtocol
+
+	mkdir -p strings/0x409
+	echo "${USB_SERIAL}" > strings/0x409/serialnumber
+	echo "${USB_MANUFACTURER}" > strings/0x409/manufacturer
+	echo "${USB_PRODUCT}" > strings/0x409/product
+
+	mkdir -p configs/c.1/strings/0x409
+	echo "Keyboard + Mouse + Mass Storage" > configs/c.1/strings/0x409/configuration
+	echo 0x80 > configs/c.1/bmAttributes
+	echo "${USB_MAX_POWER}" > configs/c.1/MaxPower
+
+	# ------------------------------------------------------------------
+	# Function 1: HID Boot Keyboard (/dev/hidg0) - 63-byte descriptor
+	# ------------------------------------------------------------------
+	mkdir -p functions/hid.usb0
+	echo 1 > functions/hid.usb0/protocol
+	echo 1 > functions/hid.usb0/subclass
+	echo 8 > functions/hid.usb0/report_length
+	[ -e functions/hid.usb0/no_out_endpoint ] && echo 1 > functions/hid.usb0/no_out_endpoint
+	printf '\005\001\011\006\241\001\005\007\031\340\051\347\025\000\045\001\165\001\225\010\201\002\225\001\165\010\201\003\225\005\165\001\005\010\031\001\051\005\221\002\225\001\165\003\221\003\225\006\165\010\025\000\045\145\005\007\031\000\051\145\201\000\300' \
+		> functions/hid.usb0/report_desc
+
+	# ------------------------------------------------------------------
+	# Function 2: HID 3-Button + Wheel Mouse (/dev/hidg1) - 52-byte descriptor
+	# 4-byte report: [buttons(3b+5b pad), X(int8), Y(int8), Wheel(int8)]
+	# ------------------------------------------------------------------
+	mkdir -p functions/hid.usb1
+	echo 2 > functions/hid.usb1/protocol
+	echo 1 > functions/hid.usb1/subclass
+	echo 4 > functions/hid.usb1/report_length
+	[ -e functions/hid.usb1/no_out_endpoint ] && echo 1 > functions/hid.usb1/no_out_endpoint
+	printf '\005\001\011\002\241\001\011\001\241\000\005\011\031\001\051\003\025\000\045\001\225\003\165\001\201\002\225\001\165\005\201\003\005\001\011\060\011\061\011\070\025\201\045\177\165\010\225\003\201\006\300\300' \
+		> functions/hid.usb1/report_desc
+
+	# ------------------------------------------------------------------
+	# Function 3: RW FAT32 Mass Storage (/dev/mmcblk0p2)
+	# ------------------------------------------------------------------
+	mkdir -p functions/mass_storage.0
+	echo 0 > functions/mass_storage.0/stall
+	echo "${STORAGE_REMOVABLE}" > functions/mass_storage.0/lun.0/removable
+	echo 0 > functions/mass_storage.0/lun.0/cdrom
+	echo "${STORAGE_RO}" > functions/mass_storage.0/lun.0/ro
+	echo 0 > functions/mass_storage.0/lun.0/nofua
+	if [ -w functions/mass_storage.0/lun.0/inquiry_string ]; then
+		printf "%-24.24s" "${STORAGE_INQUIRY}" > functions/mass_storage.0/lun.0/inquiry_string 2>/dev/null || true
+	fi
+	if [ -b "${STORAGE_DEV}" ] || [ -f "${STORAGE_DEV}" ]; then
+		echo "${STORAGE_DEV}" > functions/mass_storage.0/lun.0/file
+	else
+		echo "[usb-gadget] WARNING: Storage backing ${STORAGE_DEV} not found; LUN left empty" >&2
+	fi
+
+	# Link all 3 functions into configuration c.1
+	ln -s functions/hid.usb0 configs/c.1/
+	ln -s functions/hid.usb1 configs/c.1/
+	ln -s functions/mass_storage.0 configs/c.1/
+
+	# Bind to Allwinner MUSB UDC
+	echo "${UDC}" > UDC
+	echo "${UDC}" > /run/usb-gadget.udc
+	echo "[usb-gadget] Bound Keyboard (/dev/hidg0) + Mouse (/dev/hidg1) + Storage (${STORAGE_DEV}) to ${UDC}"
+
+	# Launch autorun in background once PC finishes USB enumeration (non-blocking boot!)
+	if [ -x /etc/gadget/autorun.sh ]; then
+		(
+			state_file="/sys/class/udc/${UDC}/state"
+			waited=0
+			max_loops=$((ENUM_WAIT_SEC * 20))
+			while [ "${waited}" -lt "${max_loops}" ]; do
+				if [ -r "${state_file}" ] && [ "$(cat "${state_file}" 2>/dev/null)" = "configured" ]; then
+					break
+				fi
+				msleep 50
+				waited=$((waited + 1))
+			done
+
+			# Wait for /dev/hidg0 and /dev/hidg1 device nodes
+			dev_wait=0
+			while [ ! -c /dev/hidg0 ] || [ ! -c /dev/hidg1 ]; do
+				[ "${dev_wait}" -ge 40 ] && break
+				msleep 25
+				dev_wait=$((dev_wait + 1))
+			done
+
+			if [ "${POST_ENUM_DELAY_MS}" -gt 0 ] 2>/dev/null; then
+				msleep "${POST_ENUM_DELAY_MS}"
+			fi
+
+			if [ -r "${state_file}" ] && [ "$(cat "${state_file}" 2>/dev/null)" = "configured" ]; then
+				/etc/gadget/autorun.sh >/tmp/autorun.log 2>&1
+			else
+				echo "[autorun] UDC not configured after ${ENUM_WAIT_SEC}s (power-only cable or charger?)" >/tmp/autorun.log
+			fi
+		) &
+	fi
+}
+
+stop_gadget() {
+	[ -d "${GADGET_DIR}" ] || return 0
+	cd "${GADGET_DIR}"
+	if [ -w UDC ]; then
+		echo "" > UDC 2>/dev/null || true
+	fi
+	rm -f configs/c.1/hid.usb0 configs/c.1/hid.usb1 configs/c.1/mass_storage.0
+	rmdir configs/c.1/strings/0x409 2>/dev/null || true
+	rmdir configs/c.1 2>/dev/null || true
+	rmdir functions/hid.usb0 functions/hid.usb1 functions/mass_storage.0 2>/dev/null || true
+	rmdir strings/0x409 2>/dev/null || true
+	cd "${GADGET_ROOT}"
+	rmdir "${GADGET_DIR}" 2>/dev/null || true
+	rm -f /run/usb-gadget.udc
+}
+
+case "${1:-start}" in
+	start)
+		setup_gadget
+		;;
+	stop)
+		stop_gadget
+		;;
+	restart)
+		stop_gadget
+		setup_gadget
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}" >&2
+		exit 1
+		;;
+esac
